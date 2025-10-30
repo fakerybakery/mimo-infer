@@ -656,9 +656,22 @@ class MiMoAudioForCausalLM(Qwen2PreTrainedModel):
         warmup_run: bool | None = None,
         **kwargs,
     ) -> Union[GenerateOutput, torch.LongTensor]:
-        generation_config, model_kwargs = self._prepare_generation_config(
-            generation_config, **kwargs
-        )
+        # Prepare generation config - handle both old and new transformers API
+        try:
+            # Try to call parent class method if it exists
+            generation_config, model_kwargs = super()._prepare_generation_config(
+                generation_config, **kwargs
+            )
+        except AttributeError:
+            # Fallback for older transformers versions or if method doesn't exist
+            if generation_config is None:
+                if not hasattr(self, 'generation_config') or self.generation_config is None:
+                    self.generation_config = GenerationConfig.from_model_config(self.config)
+                generation_config = self.generation_config
+
+            generation_config = copy.deepcopy(generation_config)
+            model_kwargs = generation_config.update(**kwargs)
+            generation_config.validate()
 
         self._validate_model_kwargs(model_kwargs.copy())
 
